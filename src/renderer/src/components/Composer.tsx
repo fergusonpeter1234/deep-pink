@@ -485,8 +485,10 @@ export function Composer({ compact = false, onInteract, target }: ComposerProps)
             aria-label="Open Antigravity settings to hide this notice" onClick={() => openSettings('antigravity')}>
             Antigravity uses the local CLI with your Google sign-in and an isolated temporary profile.
             Shell, local file tools, computer control, delegation, personal MCP servers and plugins are unavailable.
-            Web access exposes only Deep Pink’s search and page-reading tools.
-            Temperature and output-token limits are managed by Antigravity; billing cost is unavailable.
+            {settings?.antigravity.nativeWebSearch
+              ? ' Web access uses Antigravity’s native web search.'
+              : ' Web access exposes only Deep Pink’s search and page-reading tools.'}
+            {' '}Temperature and output-token limits are managed by Antigravity; billing cost is unavailable.
             Click to open Antigravity settings.
           </button>
         )}

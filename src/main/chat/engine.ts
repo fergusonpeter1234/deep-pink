@@ -298,6 +298,7 @@ function resolveRouting(thread: Thread, settings: Settings, model: string) {
 
 /** Whether the model accepts image input at all. */
 export async function modelAcceptsImages(model: string): Promise<boolean> {
+  if (providerForModel(model) === 'antigravity') return true
   try {
     const models = await listModels()
     const found = models.find((m) => m.id === model)
@@ -322,6 +323,7 @@ export async function modelAcceptsImages(model: string): Promise<boolean> {
  * here, guessing wrong fails the whole turn.
  */
 export async function outputModalitiesFor(model: string): Promise<string[] | undefined> {
+  if (providerForModel(model) === 'antigravity') return undefined
   try {
     const models = await listModels()
     const found = models.find((m) => m.id === model)
@@ -467,6 +469,7 @@ function keepCitations(
 }
 
 export async function contextLimitFor(model: string): Promise<number | null> {
+  if (providerForModel(model) === 'antigravity') return providerContextLimit(model)
   try {
     const models = await listModels()
     return models.find((m) => m.id === model)?.contextLength || providerContextLimit(model)
@@ -1190,6 +1193,9 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
       const codexToolCalls: ToolCall[] = []
       const nativeCodexToolIds = new Map<string, string>()
       const completedNativeCodexTools = new Set<string>()
+      const nativeWebSearch =
+        (provider === 'codex' && context.codexNativeWebSearch) ||
+        (provider === 'antigravity' && context.antigravityNativeWebSearch)
       try {
         result = await streamChat(
           {
@@ -1206,7 +1212,7 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
             webPlugin:
               settings.web.engine === 'openrouter' &&
               (thread.config.webAccessEnabled ?? settings.web.enabled),
-            nativeWebSearch: provider === 'codex' && context.codexNativeWebSearch,
+            nativeWebSearch,
             modalities: await outputModalitiesFor(model),
             signal: controller.signal
           },
@@ -1264,13 +1270,14 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
                   return toolResult
               }
               : undefined,
-            onNativeWebTool: provider === 'codex'
+            onNativeWebTool: nativeWebSearch
               ? (call, toolResult) => {
-                  if (!context.codexNativeWebSearch || !['web_search', 'web_fetch'].includes(call.name)) return
+                  if (!['web_search', 'web_fetch'].includes(call.name)) return
 
                   let transcriptId = nativeCodexToolIds.get(call.id)
                   if (!transcriptId) {
-                    transcriptId = `codex-native-web-${assistant.id}:${call.id}`
+                    const prefix = provider === 'antigravity' ? 'antigravity-native-web' : 'codex-native-web'
+                    transcriptId = `${prefix}-${assistant.id}:${call.id}`
                     nativeCodexToolIds.set(call.id, transcriptId)
                     codexToolCalls.push({ ...call, id: transcriptId })
                   } else {

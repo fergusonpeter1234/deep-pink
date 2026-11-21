@@ -23,7 +23,7 @@ export const SETTINGS_PAGES: Record<SettingsTab, SettingsPage> = {
   },
   antigravity: {
     label: 'Antigravity',
-    keywords: 'antigravity gemini google agy cli provider login sign in enable disable restricted web notice',
+    keywords: 'antigravity gemini google agy cli provider login sign in enable disable restricted web search native built in notice',
     experimental: true
   },
   appearance: {

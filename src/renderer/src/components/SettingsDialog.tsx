@@ -2096,13 +2096,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.JSX.
             activePage={tab}
             query={query}
             sectionId="settings-antigravity-0"
-            keywords="antigravity google gemini agy cli login sign in restricted provider"
+            keywords="antigravity google gemini agy cli login sign in restricted provider native web search"
           >
             <h3 className="section-title">Antigravity provider <Experimental /></h3>
             <p className="field__hint">
               Install Antigravity CLI 1.5.8 or a later 1.5.x release and sign in with <code>agy</code> in a terminal.
               Deep Pink uses an isolated temporary profile and removes file, shell, computer-control and delegation tools.
-              Web access uses only Deep Pink’s search and page-reading tools through a private bridge.
+              Web access uses either Deep Pink’s guarded search and page-reading tools or Antigravity’s native web search.
               Your personal Antigravity MCP servers, plugins and workspace instructions are not loaded.
               Temperature and output-token limits are managed by Antigravity. Token counts are shown; billing cost is unavailable.
             </p>
@@ -2111,11 +2111,21 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.JSX.
                 onChange={(event) => void saveSettings({ antigravity: { enabled: event.target.checked } })} />
               <span>Enable the Antigravity provider</span>
             </label>
+            <label className="switch">
+              <input type="checkbox" checked={settings.antigravity.nativeWebSearch}
+                onChange={(event) => void saveSettings({ antigravity: { nativeWebSearch: event.target.checked } })} />
+              <span>Use Antigravity’s native web search</span>
+            </label>
+            <p className="field__hint">
+              Uses Antigravity’s built-in Google-grounded search (<code>search_web</code>) instead of Deep Pink’s MCP web bridge.
+              Faster because it avoids per-call MCP safety checks and multi-page scraping.
+            </p>
             <div className="field">
               <FieldLabel path="antigravity.webToolLimit" what="the Antigravity web research budget">
                 Web research budget per reply
               </FieldLabel>
               <select id="setting-antigravity-webToolLimit" className="select" value={settings.antigravity.webToolLimit}
+                disabled={settings.antigravity.nativeWebSearch}
                 onChange={(event) => void saveSettings({ antigravity: { webToolLimit: Number(event.target.value) } })}>
                 {![4, 8, 12].includes(settings.antigravity.webToolLimit) && (
                   <option value={settings.antigravity.webToolLimit}>{settings.antigravity.webToolLimit} searches or page reads</option>
@@ -2125,8 +2135,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.JSX.
                 <option value={12}>12 searches or page reads — extended research</option>
               </select>
               <p className="field__hint">
-                More web calls can substantially increase response time. Increase this for research
-                that needs more sources. Thinking effort is controlled separately in the chat composer.
+                Applies when using Deep Pink’s MCP web bridge. More web calls can substantially increase response time.
+                Thinking effort is controlled separately in the chat composer.
               </p>
             </div>
             <label className="switch">

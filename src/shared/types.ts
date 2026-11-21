@@ -770,6 +770,8 @@ export interface AntigravitySettings {
   hideChatNotice: boolean
   /** Total searches and page reads allowed per reply, independently of thinking effort. */
   webToolLimit: number
+  /** Use Antigravity's native web search instead of Deep Pink's MCP web bridge. */
+  nativeWebSearch: boolean
 }
 
 export interface CodexSettings {

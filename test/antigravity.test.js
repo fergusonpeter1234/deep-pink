@@ -7,10 +7,11 @@ const path = require('node:path')
 const os = require('node:os')
 
 suite('Antigravity restricted transport', async ({ check, subject }) => {
-  const { streamAntigravityChat, createRestrictedProfile, validateRestrictedProfile,
-    compatibleAntigravityVersion, WEB_SEARCH_TOOL, providerForModel, modelIdForProvider,
-    providerModelId, DEFAULT_SETTINGS, assembleContext, webToolsFor, webArguments, createWebBridge,
-    MAX_ANTIGRAVITY_WEB_CALLS, antigravityTranscript, antigravityWebCallLimit } = subject
+  const { streamAntigravityChat, completeAntigravityChat, shutdownAntigravity, hasActiveAntigravitySessions,
+    createRestrictedProfile, validateRestrictedProfile, compatibleAntigravityVersion, WEB_SEARCH_TOOL,
+    providerForModel, modelIdForProvider, providerModelId, DEFAULT_SETTINGS, assembleContext, webToolsFor,
+    webArguments, createWebBridge, MAX_ANTIGRAVITY_WEB_CALLS, antigravityTranscript, antigravityWebCallLimit,
+    liftProviderTools } = subject
 
   check('Antigravity model ids retain their namespace',
     providerForModel('antigravity:gemini-test') === 'antigravity' &&
@@ -23,6 +24,7 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
     !compatibleAntigravityVersion('1.5.7') && !compatibleAntigravityVersion('1.6.0') &&
     !compatibleAntigravityVersion('unexpected'))
   check('provider starts disabled', DEFAULT_SETTINGS.antigravity.enabled === false)
+  check('native web search starts disabled', DEFAULT_SETTINGS.antigravity.nativeWebSearch === false)
   check('the default research budget is independent of thinking effort', DEFAULT_SETTINGS.antigravity.webToolLimit === 4)
   check('research budgets are bounded and malformed values use the default',
     antigravityWebCallLimit(NaN) === 4 && antigravityWebCallLimit(undefined) === 4 &&
@@ -158,6 +160,14 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
     check('missing restricted agent fails preflight', missing)
   } finally { fs.rmSync(profile.root, { recursive: true, force: true }) }
 
+  const nativeProfile = createRestrictedProfile(true)
+  try {
+    validateRestrictedProfile(nativeProfile, false)
+    let combined = false
+    try { validateRestrictedProfile(nativeProfile, true) } catch { combined = true }
+    check('native web profile refuses MCP bridge mode', combined)
+  } finally { fs.rmSync(nativeProfile.root, { recursive: true, force: true }) }
+
   const settings = structuredClone(DEFAULT_SETTINGS)
   settings.web.enabled = true
   settings.web.engine = 'openrouter'
@@ -165,6 +175,7 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
     repoPaths: ['/should/not/be/read'] } }
   const context = assembleContext(thread, settings, 'antigravity')
   check('Antigravity uses app web tools even with OpenRouter web selected',
+    !context.antigravityNativeWebSearch &&
     context.tools.length === 2 && context.tools.every((t) => ['web_search', 'web_fetch'].includes(t.function.name)))
   check('attached repositories are excluded from Antigravity prompts',
     !context.segments.some((segment) => segment.source === 'repo'))
@@ -173,6 +184,25 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
     check(`prompt toggles disable web: ${disabledPromptSegments}`, off.tools.length === 0)
   }
 
+  const nativeSettings = structuredClone(settings)
+  nativeSettings.antigravity.nativeWebSearch = true
+  const nativeContext = assembleContext(thread, nativeSettings, 'antigravity')
+  check('native Antigravity web search skips MCP tool definitions',
+    nativeContext.antigravityNativeWebSearch && nativeContext.tools.length === 0 &&
+    nativeContext.systemText.includes('search_web'))
+  for (const config of [{ webAccessEnabled: false }, { disabledPromptSegments: ['web'] }, { disabledPromptSegments: ['tools'] }]) {
+    const off = assembleContext({ config: { ...thread.config, ...config } }, nativeSettings, 'antigravity')
+    check(`web controls disable native Antigravity search: ${JSON.stringify(config)}`,
+      !off.antigravityNativeWebSearch && off.tools.length === 0)
+  }
+
+  const lifted = liftProviderTools([
+    { id: 'assistant-1', role: 'assistant' },
+    { id: 'tool-1', role: 'tool', toolResult: { toolCallId: 'antigravity-native-web-assistant-1:call-1', name: 'web_search', content: 'ok', isError: false, durationMs: 10 } }
+  ])
+  check('native Antigravity web tool rows lift into their owning assistant turn',
+    lifted.sequence.length === 1 && lifted.byOwner.get('assistant-1')?.length === 1)
+
   // Drive the real provider with a simulated CLI. No sign-in or real model calls.
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'deep-pink-agy-bin-'))
   fs.writeFileSync(path.join(directory, process.platform === 'win32' ? 'agy.exe' : 'agy'), '', { mode: 0o755 })
@@ -180,7 +210,7 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
   const oldSpawn = childProcess.spawn
   process.env.PATH = directory
   try {
-    for (const scenario of ['plain', 'images', 'long-history', 'long-request', 'web', 'shell', 'unrelated-mcp', 'unobserved-permission', 'bad-arguments', 'unsupported-version', 'abort']) {
+    for (const scenario of ['plain', 'images', 'long-history', 'long-request', 'web', 'native-web', 'native-web-shell', 'shell', 'unrelated-mcp', 'unobserved-permission', 'bad-arguments', 'unsupported-version', 'abort']) {
       let root
       let launchArgs
       let prompt
@@ -188,6 +218,7 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
       let clientCapabilities
       let selectedEffort
       let webCalls = 0
+      const nativeWebEvents = []
       let permissionReply
       const controller = new AbortController()
       childProcess.spawn = (_binary, args) => {
@@ -205,7 +236,7 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
         const complete = () => {
           notification({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking.' } })
           notification({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Restricted response.' } })
-          emit({ id: turnId, result: { stopReason: 'end_turn', usage: { inputTokens: 11, outputTokens: 3, totalTokens: 14 } } })
+          emit({ id: turnId, result: { stopReason: 'end_turn', usage: { inputTokens: 11, outputTokens: 13, thoughtTokens: 10, totalTokens: 24 } } })
         }
         child.stdin = new Writable({ write(chunk, _encoding, done) {
           const message = JSON.parse(chunk.toString())
@@ -233,8 +264,12 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
                 notification({ sessionUpdate: 'tool_call', toolCallId: 'unsafe-call', name: 'mcp_personal_shell', rawInput: {} })
               } else if (scenario === 'bad-arguments') {
                 notification({ sessionUpdate: 'tool_call', toolCallId: 'bad-call', name: 'mcp_deep_pink_web_web_search', rawInput: { query: 'test', command: 'unsafe' } })
-              } else if (scenario === 'shell') {
+              } else if (scenario === 'shell' || scenario === 'native-web-shell') {
                 notification({ sessionUpdate: 'tool_call', toolCallId: 'unsafe-call', name: 'run_command', rawInput: { CommandLine: 'unsafe' } })
+              } else if (scenario === 'native-web') {
+                notification({ sessionUpdate: 'tool_call', toolCallId: 'native-1', name: 'search_web', status: 'in_progress', rawInput: { query: 'latest release', domain: 'example.com' } })
+                notification({ sessionUpdate: 'tool_call_update', toolCallId: 'native-1', name: 'search_web', status: 'completed', rawInput: { query: 'latest release', domain: 'example.com' } })
+                complete()
               } else if (scenario === 'web') {
                 const call = { toolCallId: 'web-call', name: 'mcp_deep_pink_web_web_search', rawInput: { query: 'test', toolSummary: 'Search' } }
                 notification({ sessionUpdate: 'tool_call', ...call })
@@ -266,6 +301,7 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
           model: 'antigravity:gemini-test', attribution: false, signal: controller.signal,
           includeReasoning: scenario !== 'plain',
           reasoning: { effort: 'max' },
+          nativeWebSearch: scenario === 'native-web' || scenario === 'native-web-shell',
           messages: [{ role: 'system', content: 'Be concise.' },
             ...(scenario === 'long-history' ? [
               { role: 'assistant', content: '', tool_calls: [{ id: 'source-call', type: 'function', function: { name: 'read_file', arguments: '{}' } }] },
@@ -275,12 +311,17 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
             ? [{ type: 'text', text: 'Describe this.' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,dGVzdA==' } }]
             : scenario === 'long-request' ? largeRequest : '/browser test' }],
           tools: scenario === 'web' ? [WEB_SEARCH_TOOL] : []
-        }, { onDynamicToolCall: async (call) => {
-          webCalls += 1
-          return { toolCallId: call.id, name: call.name, content: 'Fixture result.', isError: false, durationMs: 1 }
-        } })
+        }, {
+          onDynamicToolCall: async (call) => {
+            webCalls += 1
+            return { toolCallId: call.id, name: call.name, content: 'Fixture result.', isError: false, durationMs: 1 }
+          },
+          onNativeWebTool: (call, toolResult) => {
+            nativeWebEvents.push({ call, toolResult })
+          }
+        })
       } catch (caught) { error = caught }
-      const fails = ['shell', 'unrelated-mcp', 'bad-arguments', 'unsupported-version', 'abort'].includes(scenario)
+      const fails = ['shell', 'native-web-shell', 'unrelated-mcp', 'bad-arguments', 'unsupported-version', 'abort'].includes(scenario)
       check(`transport outcome: ${scenario}`, fails ? Boolean(error) : result?.content === 'Restricted response.', { error: error?.message })
       check(`temporary state removed: ${scenario}`, root && !fs.existsSync(root))
       check(`client file and terminal tools disabled: ${scenario}`,
@@ -289,9 +330,15 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
         launchArgs.includes('--agent') && !launchArgs.includes('--dangerously-skip-permissions'))
       if (scenario === 'plain') {
         check('transcript wrapping prevents slash-command expansion', prompt[0].text.startsWith('Conversation transcript'))
-        check('reported token counts are retained', result.usage.totalTokens === 14)
+        check('reported token counts are retained', result.usage.totalTokens === 24 && result.usage.reasoningTokens === 10)
         check('reasoning visibility preference is respected', result.reasoning === '')
         check('research guidance and hidden reasoning do not lower the selected effort', selectedEffort === 'xhigh')
+      }
+      if (scenario === 'native-web') {
+        check('native web search uses the restricted native-web agent without MCP',
+          launchArgs[launchArgs.indexOf('--agent') + 1] === 'deep-pink-restricted-web' &&
+          webCalls === 0 && nativeWebEvents.length === 2 &&
+          nativeWebEvents[0].call.name === 'web_search' && nativeWebEvents[1].toolResult?.isError === false)
       }
       if (scenario === 'images') check('image bytes are sent directly through ACP',
         prompt[1]?.type === 'image' && prompt[1]?.mimeType === 'image/png' && prompt[1]?.data === 'dGVzdA==')
@@ -308,6 +355,59 @@ suite('Antigravity restricted transport', async ({ check, subject }) => {
       else check(`no web tools executed: ${scenario}`, webCalls === 0)
       if (scenario === 'unobserved-permission') check('unobserved permission requests are cancelled', permissionReply.result.outcome.outcome === 'cancelled')
     }
+
+    // Warm ACP reuse & lowest-effort background completion.
+    let spawnCount = 0
+    let closeCount = 0
+    let warmRoot
+    let completeEffort
+    childProcess.spawn = (_binary, args) => {
+      spawnCount += 1
+      warmRoot = path.dirname(args[args.indexOf('--gemini-dir') + 1])
+      const child = new EventEmitter()
+      child.stdout = new PassThrough()
+      child.stderr = new PassThrough()
+      let closed = false
+      const close = () => { if (!closed) { closed = true; child.emit('close', 0, null) } }
+      child.kill = close
+      const emit = (message) => { if (!closed) child.stdout.write(JSON.stringify(message) + '\n') }
+      let sessionSeq = 0
+      child.stdin = new Writable({ write(chunk, _encoding, done) {
+        const message = JSON.parse(chunk.toString())
+        queueMicrotask(() => {
+          if (message.method === 'initialize') {
+            emit({ id: message.id, result: { protocolVersion: 1, agentInfo: { version: '1.5.13' },
+              agentCapabilities: { sessionCapabilities: { close: {} } } } })
+          } else if (message.method === 'session/new') {
+            emit({ id: message.id, result: { sessionId: `warm-${++sessionSeq}` } })
+          } else if (message.method === 'session/set_config_option') {
+            if (message.params.configId === 'thought_level') completeEffort = message.params.value
+            emit({ id: message.id, result: { configOptions: [{ id: 'thought_level', currentValue: 'high',
+              options: ['low', 'medium', 'high', 'xhigh'].map((value) => ({ value, name: value })) }] } })
+          } else if (message.method === 'session/prompt') {
+            emit({ method: 'session/update', params: { sessionId: message.params.sessionId,
+              update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Warm reply.' } } } })
+            emit({ id: message.id, result: { stopReason: 'end_turn', usage: { inputTokens: 5, outputTokens: 2, totalTokens: 7 } } })
+          } else if (message.method === 'session/close') {
+            closeCount += 1
+            emit({ id: message.id, result: {} })
+          }
+        })
+        done()
+      } })
+      child.stdin.on('finish', close)
+      return child
+    }
+    try {
+      await completeAntigravityChat({ model: 'antigravity:gemini-test', attribution: false, messages: [{ role: 'user', content: 'Name this chat.' }] })
+      await completeAntigravityChat({ model: 'antigravity:gemini-test', attribution: false, messages: [{ role: 'user', content: 'Name another chat.' }] })
+      check('warm ACP process is reused across turns when session/close is supported',
+        spawnCount === 1 && closeCount === 2 && hasActiveAntigravitySessions() && fs.existsSync(warmRoot))
+      check('background complete() uses the lowest reasoning effort', completeEffort === 'low')
+    } finally {
+      await shutdownAntigravity()
+    }
+    check('shutdown removes warm ACP profile state', !hasActiveAntigravitySessions() && warmRoot && !fs.existsSync(warmRoot))
   } finally {
     childProcess.spawn = oldSpawn
     if (oldPath === undefined) delete process.env.PATH

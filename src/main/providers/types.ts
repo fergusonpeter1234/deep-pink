@@ -33,7 +33,7 @@ export interface ChatRequest {
   attribution: boolean
   signal?: AbortSignal
   webPlugin?: boolean
-  /** Allow only Codex's native web search and page-reading tool. */
+  /** Allow only the local CLI provider's native web search tool. */
   nativeWebSearch?: boolean
   modalities?: string[]
 }
@@ -46,7 +46,7 @@ export interface StreamHandlers {
   onToolCalls?: (calls: ToolCall[]) => void
   /** Execute a client-owned web tool for a restricted local CLI provider. */
   onDynamicToolCall?: (call: ToolCall) => Promise<ToolResult>
-  /** Report Codex App Server's native web search and page-reading activity. */
+  /** Report a local CLI provider's native web search and page-reading activity. */
   onNativeWebTool?: (call: ToolCall, result?: ToolResult) => void
   onProvider?: (provider: string) => void
   onImage?: (dataUrl: string) => void
