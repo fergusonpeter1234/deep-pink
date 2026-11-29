@@ -3537,6 +3537,69 @@ svg.lucide {
   opacity: 0.5;
   cursor: default;
 }
+
+.footnote-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 3px;
+  padding: 0 2px;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1;
+  cursor: help;
+  vertical-align: baseline;
+  transition: color var(--quick);
+}
+.footnote-tip:hover,
+.footnote-tip:focus-visible {
+  color: var(--text-muted);
+  outline: none;
+}
+.footnote-tip__popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 310px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  z-index: 40;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease, visibility 120ms ease;
+}
+.footnote-tip:hover .footnote-tip__popover,
+.footnote-tip:focus-visible .footnote-tip__popover {
+  opacity: 1;
+  visibility: visible;
+}
+.footnote-tip__popover strong {
+  color: var(--text);
+  font-weight: var(--w-ui);
+}
+.footnote-tip__heading {
+  display: block;
+  margin-top: 6px;
+  color: var(--text);
+  font-weight: var(--w-ui);
+}
+.footnote-tip__popover ul {
+  margin: 3px 0 0;
+  padding-left: 15px;
+}
+.footnote-tip__popover li + li {
+  margin-top: 2px;
+}
 .settings-card .skill {
   margin: 0;
   padding: 6px 0;

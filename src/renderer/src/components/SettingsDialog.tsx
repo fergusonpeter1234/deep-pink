@@ -2114,7 +2114,26 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.JSX.
             <label className="switch">
               <input type="checkbox" checked={settings.antigravity.nativeWebSearch}
                 onChange={(event) => void saveSettings({ antigravity: { nativeWebSearch: event.target.checked } })} />
-              <span>Use Antigravity’s native web search</span>
+              <span>
+                Use Antigravity’s native web search
+                <span
+                  className="footnote-tip"
+                  tabIndex={0}
+                  aria-label="Tradeoffs of Antigravity native web search"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  *
+                  <span className="footnote-tip__popover" role="tooltip">
+                    <strong>Same local restrictions</strong> — shell, files, URL execution, and MCP stay denied, and search runs on Google’s servers (no LAN/localhost access).
+                    <span className="footnote-tip__heading">Tradeoffs vs. Deep Pink’s web bridge:</span>
+                    <ul>
+                      <li>Ignores Deep Pink’s blocked-domains list and per-reply call cap.</li>
+                      <li>Sends queries to Google instead of Brave/DDG/Bing or SearXNG.</li>
+                      <li>Cannot directly fetch pasted URLs (<code>read_url</code> stays disabled).</li>
+                    </ul>
+                  </span>
+                </span>
+              </span>
             </label>
             <p className="field__hint">
               Uses Antigravity’s built-in Google-grounded search (<code>search_web</code>) instead of Deep Pink’s MCP web bridge.
