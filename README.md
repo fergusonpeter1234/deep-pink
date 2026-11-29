@@ -1,6 +1,6 @@
 # Deep Pink
 
-A local-first desktop chat client for [OpenRouter](https://openrouter.ai) and Codex. Your threads, statistics and settings live in a SQLite file on your own machine, and the app makes no network request you did not ask for.
+A local-first desktop chat client for [OpenRouter](https://openrouter.ai), Codex and Antigravity. Your threads, statistics and settings live in a SQLite file on your own machine, and the app makes no network request you did not ask for.
 
 MIT licensed. Built with Electron, React and TypeScript. Runs on Linux, macOS and Windows.
 
@@ -11,6 +11,7 @@ MIT licensed. Built with Electron, React and TypeScript. Runs on Linux, macOS an
 **Models and routing**
 
 - Bring your own OpenRouter API key, stored encrypted through your OS keyring.
+- Use Gemini through the locally signed-in Antigravity CLI. Enable the experimental provider in Settings › Connections › Antigravity. It requires CLI 1.5.8 or a later 1.5.x release, runs in an isolated temporary profile, and supplies an agent with file, shell, computer-control and delegation tools removed. Web access uses a private bridge to Deep Pink's guarded search and page-reading functions, with an optional toggle for Antigravity's native web search. Personal Antigravity MCP servers, plugins and workspace customizations are excluded. Text, image input, reasoning controls and token counts are supported; temperature, output-token limits and billing estimates are unavailable. [Setup and restrictions](docs/antigravity.md).
 - Pick any model from the full OpenRouter catalogue.
 - Use Codex models through the Codex CLI App Server already signed in on this desktop. Enable the experimental provider in Settings › Codex. Codex uses chat-specific instructions and ephemeral threads with the full Deep Pink conversation, including text and supported image attachments. Web searches, page reads, read-only repository attachments, MCP tools and approvals, on-demand skills, charts and key-sentence highlights use the same Deep Pink features as OpenRouter. Native Codex web search is optional in Settings › Codex; searches and page reads appear in the transcript. Built-in shell and computer tools remain disabled. OpenRouter routing, image generation, temperature and output token limits are unavailable on the Codex App Server route.
 - Choose the *specific upstream provider* for a model — pin one outright, set an order of preference, sort by price/throughput/latency, or refuse providers that train on your data. Scope the choice to one thread or to every use of that model.

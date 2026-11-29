@@ -21,6 +21,12 @@ export const SETTINGS_PAGES: Record<SettingsTab, SettingsPage> = {
       'codex openai app server cli provider enable disable warning notice limitations experimental sign in login web search native built in',
     experimental: true
   },
+  antigravity: {
+    label: 'Antigravity',
+    keywords:
+      'antigravity google gemini agy cli provider enable disable warning notice restrictions limitations experimental sign in login web budget calls native search',
+    experimental: true
+  },
   appearance: {
     label: 'Appearance',
     keywords: 'color colour accent font text size spacing width theme animation reply statistics'
@@ -115,6 +121,7 @@ export function settingsCategory(page: SettingsTab): keyof typeof SETTINGS_CATEG
     case 'advanced':
       return 'models'
     case 'codex':
+    case 'antigravity':
       return 'account'
     case 'skills':
     case 'keyPoint':
@@ -136,6 +143,10 @@ export const SETTINGS_DISCLOSURES: Record<string, { title: string; hint: string 
   'settings-advanced-0': { title: 'Generation controls', hint: 'Adjust reasoning, randomness and response limits.' },
   'settings-appearance-1': { title: 'Response details', hint: 'Choose which statistics appear with replies.' },
   'settings-codex-0': { title: 'Codex', hint: 'Enable Codex and configure its chat features.' },
+  'settings-antigravity-0': {
+    title: 'Antigravity',
+    hint: 'Enable Antigravity CLI and configure its chat features.'
+  },
   'settings-webServer-0': { title: 'Local web server', hint: 'Expose an endpoint for other apps.' },
   'settings-skills-0': { title: 'Skills', hint: 'Manage charts and reusable model instructions.' },
   'settings-keyPoint-0': { title: 'Highlights', hint: 'Configure automatic key-point highlighting.' },

@@ -44,7 +44,11 @@ export function SettingsSection({
 }): React.JSX.Element | null {
   const info = SETTINGS_PAGES[page]
   const hideExperimental = useStore((s) => s.settings?.hideExperimental ?? true)
-  if (info.experimental && hideExperimental && !(page === 'codex' && activePage === 'codex'))
+  if (
+    info.experimental &&
+    hideExperimental &&
+    !((page === 'codex' || page === 'antigravity') && activePage === page)
+  )
     return null
   const searching = Boolean(query.trim())
   if (!searching && settingsCategory(page) !== settingsCategory(activePage)) return null

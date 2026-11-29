@@ -408,7 +408,8 @@ function SkillsTab({
         </select>
       </div>
       <p className="field__hint">
-        On-demand loading works with both OpenRouter and Codex.
+        On-demand loading works with OpenRouter and Codex. Antigravity includes enabled skill
+        instructions with every request.
       </p>
 
       <div className="section-title">Built in</div>
@@ -540,11 +541,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.JSX.
    * showing nothing at all, which reads as broken rather than as a setting
    * having been applied.
    */
-  // The Codex composer links here directly so its notice can always be hidden,
-  // even when the other Experimental tabs are tucked away.
+  // Local CLI composers link here directly so their notices can always be hidden,
+  // even when the other Experimental sections are tucked away.
   const hidden =
     (settings?.hideExperimental ?? true) &&
     asked !== 'codex' &&
+    asked !== 'antigravity' &&
     SETTINGS_PAGES[asked].experimental
   const tab: Tab = hidden ? 'general' : asked
   const category = settingsCategory(tab)
@@ -2043,6 +2045,118 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): React.JSX.
                 }
               />
               <span>Use Codex’s native web search</span>
+            </label>
+          </SettingsSection>
+
+          <SettingsSection
+            page="antigravity"
+            activePage={tab}
+            query={query}
+            sectionId="settings-antigravity-0"
+            keywords="antigravity google gemini agy cli login sign in restricted provider native web search"
+          >
+            <h3 className="section-title">
+              Antigravity provider
+              <Experimental />
+            </h3>
+            <p className="field__hint">
+              Install Antigravity CLI 1.5.8 or a later 1.5.x release and sign in with{' '}
+              <code>agy</code> in a terminal. Deep Pink uses an isolated temporary profile and
+              removes file, shell, computer-control and delegation tools. Web access uses either
+              Deep Pink’s guarded search and page-reading tools or Antigravity’s native web search.
+              Your personal Antigravity MCP servers, plugins and workspace instructions are not
+              loaded. Temperature and output-token limits are managed by Antigravity. Token counts
+              are shown; billing cost is unavailable.
+            </p>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={settings.antigravity.enabled}
+                onChange={(event) =>
+                  void saveSettings({ antigravity: { enabled: event.target.checked } })
+                }
+              />
+              <span>Enable the Antigravity provider</span>
+            </label>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={settings.antigravity.nativeWebSearch}
+                onChange={(event) =>
+                  void saveSettings({ antigravity: { nativeWebSearch: event.target.checked } })
+                }
+              />
+              <span>
+                Use Antigravity’s native web search
+                <span
+                  className="footnote-tip"
+                  tabIndex={0}
+                  aria-label="Tradeoffs of Antigravity native web search"
+                  onClick={(event) => event.preventDefault()}
+                >
+                  *
+                  <span className="footnote-tip__popover" role="tooltip">
+                    <strong>Same local restrictions</strong> — shell, files, URL execution, and MCP
+                    stay denied, and search runs on Google’s servers (no LAN/localhost access).
+                    <span className="footnote-tip__heading">
+                      Tradeoffs vs. Deep Pink’s web bridge:
+                    </span>
+                    <ul>
+                      <li>Ignores Deep Pink’s blocked-domains list and per-reply call cap.</li>
+                      <li>Sends queries to Google instead of Brave/DDG/Bing or SearXNG.</li>
+                      <li>
+                        Cannot directly fetch pasted URLs (<code>read_url</code> stays disabled).
+                      </li>
+                    </ul>
+                  </span>
+                </span>
+              </span>
+            </label>
+            <p className="field__hint">
+              Uses Antigravity’s built-in Google-grounded search (<code>search_web</code>) instead
+              of Deep Pink’s MCP web bridge. Faster because it avoids per-call MCP safety checks
+              and multi-page scraping.
+            </p>
+            <div className="field">
+              <FieldLabel
+                path="antigravity.webToolLimit"
+                what="the Antigravity web research budget"
+              >
+                Web research budget per reply
+              </FieldLabel>
+              <select
+                id="setting-antigravity-webToolLimit"
+                className="select"
+                value={settings.antigravity.webToolLimit}
+                disabled={settings.antigravity.nativeWebSearch}
+                onChange={(event) =>
+                  void saveSettings({ antigravity: { webToolLimit: Number(event.target.value) } })
+                }
+              >
+                {![4, 8, 12].includes(settings.antigravity.webToolLimit) && (
+                  <option value={settings.antigravity.webToolLimit}>
+                    {settings.antigravity.webToolLimit} searches or page reads
+                  </option>
+                )}
+                <option value={4}>4 searches or page reads — shorter research</option>
+                <option value={8}>8 searches or page reads — more research</option>
+                <option value={12}>12 searches or page reads — extended research</option>
+              </select>
+              <p className="field__hint">
+                Applies when using Deep Pink’s MCP web bridge. More web calls can substantially
+                increase response time. Thinking effort is controlled separately in the chat
+                composer.
+              </p>
+            </div>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={!settings.antigravity.hideChatNotice}
+                onChange={(event) =>
+                  void saveSettings({ antigravity: { hideChatNotice: !event.target.checked } })
+                }
+              />
+              <span>Show the notice in Antigravity chats</span>
             </label>
           </SettingsSection>
 

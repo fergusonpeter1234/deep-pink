@@ -298,6 +298,7 @@ function resolveRouting(thread: Thread, settings: Settings, model: string) {
 
 /** Whether the model accepts image input at all. */
 export async function modelAcceptsImages(model: string): Promise<boolean> {
+  if (providerForModel(model) === 'antigravity') return true
   try {
     const models = await listModels()
     const found = models.find((m) => m.id === model)
@@ -322,6 +323,7 @@ export async function modelAcceptsImages(model: string): Promise<boolean> {
  * here, guessing wrong fails the whole turn.
  */
 export async function outputModalitiesFor(model: string): Promise<string[] | undefined> {
+  if (providerForModel(model) === 'antigravity') return undefined
   try {
     const models = await listModels()
     const found = models.find((m) => m.id === model)
@@ -467,6 +469,7 @@ function keepCitations(
 }
 
 export async function contextLimitFor(model: string): Promise<number | null> {
+  if (providerForModel(model) === 'antigravity') return providerContextLimit(model)
   try {
     const models = await listModels()
     return models.find((m) => m.id === model)?.contextLength || providerContextLimit(model)
@@ -503,7 +506,7 @@ export async function shouldCompact(
   if (!settings.compaction.enabled || !limit) return { needed: false, used, limit }
   const compaction = normalizeCompaction(settings.compaction)
   // A request must also leave room for the configured answer.
-  const output = providerForModel(model) === 'codex'
+  const output = providerForModel(model) !== 'openrouter'
     ? 0
     : (thread.config.maxTokens ?? settings.maxTokens ?? 0)
   const reserved = Number.isFinite(output) ? Math.max(0, output) : 0
@@ -838,7 +841,7 @@ export async function pregenerateTitle(threadId: string, prompt: string, emit: E
   if (!thread || thread.title || thread.temporary) return
 
   const threadModel = thread.config.model ?? settings.defaultModel
-  const model = providerForModel(threadModel) === 'codex'
+  const model = providerForModel(threadModel) !== 'openrouter'
     ? threadModel
     : (settings.titlePregenModel || settings.titleModel)
 
@@ -979,7 +982,7 @@ export async function generateTitle(threadId: string, emit: Emit): Promise<strin
   const thread = repo.getThread(threadId)
   if (!thread) return null
   const threadModel = thread.config.model ?? settings.defaultModel
-  const model = providerForModel(threadModel) === 'codex' ? threadModel : settings.titleModel
+  const model = providerForModel(threadModel) !== 'openrouter' ? threadModel : settings.titleModel
   /*
    * Someone is already asking. Say nothing and let them answer.
    *
@@ -1175,8 +1178,8 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
         systemPromptSnapshot: context.segments
       })
       const turnThreadId = thread.id
-      const turnRepoPaths = thread.config.repoPaths ?? []
-      const turnSkills = skillsFor(thread, settings)
+      const turnRepoPaths = provider === 'antigravity' ? [] : thread.config.repoPaths ?? []
+      const turnSkills = provider === 'antigravity' ? [] : skillsFor(thread, settings)
       liveStreams.set(assistant.id, {
         threadId: thread.id,
         messageId: assistant.id,
@@ -1190,6 +1193,9 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
       const codexToolCalls: ToolCall[] = []
       const nativeCodexToolIds = new Map<string, string>()
       const completedNativeCodexTools = new Set<string>()
+      const nativeWebSearch =
+        (provider === 'codex' && context.codexNativeWebSearch) ||
+        (provider === 'antigravity' && context.antigravityNativeWebSearch)
       try {
         result = await streamChat(
           {
@@ -1200,11 +1206,13 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
             tools: context.tools.length ? context.tools : undefined,
             providerRouting: routingForTurn,
             reasoning: reasoningFor(thread, settings, model),
+            antigravityWebToolLimit: provider === 'antigravity' ? settings.antigravity.webToolLimit : undefined,
+            includeReasoning: settings.streamReasoning,
             attribution: settings.sendAppAttribution,
             webPlugin:
               settings.web.engine === 'openrouter' &&
               (thread.config.webAccessEnabled ?? settings.web.enabled),
-            nativeWebSearch: provider === 'codex' && context.codexNativeWebSearch,
+            nativeWebSearch,
             modalities: await outputModalitiesFor(model),
             signal: controller.signal
           },
@@ -1227,12 +1235,13 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
               emit({ type: 'reasoning', messageId: assistant.id, delta })
             },
             onImage: (dataUrl) => void keepImage(req.threadId, assistant.id, dataUrl, emit),
-            onDynamicToolCall: provider === 'codex'
+            onDynamicToolCall: provider !== 'openrouter'
               ? async (call) => {
-                  const allowed = context.tools.some((tool) => tool.function.name === call.name)
-                  if (!allowed) throw new Error('Codex requested a tool that is not enabled for this chat.')
+                  const allowed = context.tools.some((tool) => tool.function.name === call.name) &&
+                    (provider !== 'antigravity' || call.name === 'web_search' || call.name === 'web_fetch')
+                  if (!allowed) throw new Error('The local provider requested a tool that is not enabled for this chat.')
                   if (codexToolCalls.length >= MAX_TOOL_ROUNDS) {
-                    throw new Error(`Codex reached the ${MAX_TOOL_ROUNDS}-call tool limit for one reply.`)
+                    throw new Error(`The local provider reached the ${MAX_TOOL_ROUNDS}-call tool limit for one reply.`)
                   }
 
                   call = { ...call, id: `codex-tool-${assistant.id}:${call.id}` }
@@ -1261,13 +1270,14 @@ export async function sendMessage(req: SendMessageRequest, emit: Emit): Promise<
                   return toolResult
               }
               : undefined,
-            onNativeWebTool: provider === 'codex'
+            onNativeWebTool: nativeWebSearch
               ? (call, toolResult) => {
-                  if (!context.codexNativeWebSearch || !['web_search', 'web_fetch'].includes(call.name)) return
+                  if (!['web_search', 'web_fetch'].includes(call.name)) return
 
                   let transcriptId = nativeCodexToolIds.get(call.id)
                   if (!transcriptId) {
-                    transcriptId = `codex-native-web-${assistant.id}:${call.id}`
+                    const prefix = provider === 'antigravity' ? 'antigravity-native-web' : 'codex-native-web'
+                    transcriptId = `${prefix}-${assistant.id}:${call.id}`
                     nativeCodexToolIds.set(call.id, transcriptId)
                     codexToolCalls.push({ ...call, id: transcriptId })
                   } else {

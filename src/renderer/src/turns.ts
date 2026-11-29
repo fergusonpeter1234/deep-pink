@@ -80,6 +80,7 @@ function isCostMarker(into: string): boolean {
 
 const PLUGIN_SEARCH = 'openrouter-search-'
 const CODEX_NATIVE_WEB = 'codex-native-web-'
+const ANTIGRAVITY_NATIVE_WEB = 'antigravity-native-web-'
 
 /** Place provider-executed tools inside their owning reply, before its answer. */
 export function liftProviderTools(messages: Message[]): {
@@ -95,8 +96,12 @@ export function liftProviderTools(messages: Message[]): {
     let assistantId: string
     if (id.startsWith(PLUGIN_SEARCH)) {
       assistantId = id.slice(PLUGIN_SEARCH.length)
-    } else if (id.startsWith(CODEX_NATIVE_WEB) || id.startsWith('codex-tool-')) {
-      const prefix = id.startsWith(CODEX_NATIVE_WEB) ? CODEX_NATIVE_WEB : 'codex-tool-'
+    } else if (id.startsWith(CODEX_NATIVE_WEB) || id.startsWith(ANTIGRAVITY_NATIVE_WEB) || id.startsWith('codex-tool-')) {
+      const prefix = id.startsWith(CODEX_NATIVE_WEB)
+        ? CODEX_NATIVE_WEB
+        : id.startsWith(ANTIGRAVITY_NATIVE_WEB)
+          ? ANTIGRAVITY_NATIVE_WEB
+          : 'codex-tool-'
       const rest = id.slice(prefix.length)
       const separator = rest.indexOf(':')
       if (separator < 1) return null

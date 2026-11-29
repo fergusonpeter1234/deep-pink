@@ -28,10 +28,12 @@ export interface ChatRequest {
   providerRouting?: ProviderRouting | null
   includeReasoning?: boolean
   reasoning?: Record<string, unknown> | null
+  /** Antigravity's per-reply search/page-reading budget; independent of reasoning effort. */
+  antigravityWebToolLimit?: number
   attribution: boolean
   signal?: AbortSignal
   webPlugin?: boolean
-  /** Allow only Codex's native web search and page-reading tool. */
+  /** Allow only the local CLI provider's native web search tool. */
   nativeWebSearch?: boolean
   modalities?: string[]
 }
@@ -42,9 +44,9 @@ export interface StreamHandlers {
   onCommentary?: (delta: string) => void
   onReasoning?: (delta: string) => void
   onToolCalls?: (calls: ToolCall[]) => void
-  /** Handle a client-owned Codex App Server dynamic tool call. */
+  /** Execute a client-owned web tool for a restricted local CLI provider. */
   onDynamicToolCall?: (call: ToolCall) => Promise<ToolResult>
-  /** Report Codex App Server's native web search and page-reading activity. */
+  /** Report a local CLI provider's native web search and page-reading activity. */
   onNativeWebTool?: (call: ToolCall, result?: ToolResult) => void
   onProvider?: (provider: string) => void
   onImage?: (dataUrl: string) => void
